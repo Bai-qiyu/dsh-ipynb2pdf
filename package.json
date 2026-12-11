@@ -1,0 +1,45 @@
+{
+  "name": "dsh-ipynb2pdf",
+  "version": "0.1.0",
+  "description": "DeepSeek Harness plugin: convert Jupyter notebooks to print-ready A4 PDFs with vector math, highlighted code and page numbers — no LaTeX, no nbconvert.",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "engine",
+    "skills",
+    "install.ps1"
+  ],
+  "engines": {
+    "node": ">=20",
+    "dsh": ">=0.2.0"
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "dsh-plugin",
+    "jupyter",
+    "notebook",
+    "ipynb",
+    "pdf",
+    "markdown",
+    "mathjax"
+  ],
+  "license": "MIT",
+  "author": "Bai-qiyu",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Bai-qiyu/dsh-ipynb2pdf.git"
+  },
+  "homepage": "https://github.com/Bai-qiyu/dsh-ipynb2pdf#readme",
+  "bugs": {
+    "url": "https://github.com/Bai-qiyu/dsh-ipynb2pdf/issues"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-tools": ">=0.1.5"
+  }
+}
