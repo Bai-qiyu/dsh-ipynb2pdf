@@ -48,8 +48,8 @@ mkdir -p ~/.dsh/skills && cp -r skills/ipynb2pdf ~/.dsh/skills/
 ### 方式二：装成插件（带 `ipynb_to_pdf` 工具）
 
 ```powershell
-# 在 DSH profile 目录里
-pnpm add dsh-ipynb2pdf
+# 在 DSH profile 目录里（尚未发布到 npm，可直接装 GitHub 源）
+pnpm add github:Bai-qiyu/dsh-ipynb2pdf
 ```
 
 然后在 profile 的 `cordis.yml` 里加一行：
@@ -73,7 +73,7 @@ plugins:
 }
 ```
 
-> 未发布到 npm 时可以用本地路径装：`pnpm add file:C:\path\to\dsh-ipynb2pdf`。
+> 也可以克隆仓库后用本地路径装：`pnpm add file:C:\path\to\dsh-ipynb2pdf`。
 
 ## 命令行（脱离 DSH 也能用）
 
