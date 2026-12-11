@@ -11,6 +11,30 @@
 .ipynb ──JSON解析──▶ HTML(CommonMark + MathJax + Pygments) ──无头Edge打印──▶ PDF ──pymupdf加页码──▶ 成品
 ```
 
+## 先看这些现成项目
+
+notebook → PDF 不是新问题，下面这些项目更成熟，**优先考虑直接用**：
+
+| 项目 | 说明 |
+|---|---|
+| [nbconvert `--to webpdf`](https://nbconvert.readthedocs.io/en/latest/usage.html) | 官方方案：HTML + Playwright Chromium 打印，无需 LaTeX |
+| [nbconvert `--to pdf`](https://nbconvert.readthedocs.io/en/latest/usage.html) | 官方方案：走 LaTeX + pandoc，排版最稳但依赖重 |
+| [ipynbtopdf](https://github.com/wangxiaoxiang5599/ipynbtopdf) | 纯浏览器端转换，无后端、无 LaTeX |
+| [nb_pdf_template](https://github.com/t-makaro/nb_pdf_template) | 让 PDF 更接近 notebook 原貌的模板 |
+| [colab-pdf](https://github.com/brpy/colab-pdf) | Colab 一键导出 PDF 的小脚本 |
+| [jupyterexporter](https://pypi.org/project/jupyterexporter/) | CLI/API 形式的 PDF 导出 |
+| [jsonyter](https://pypi.org/project/jsonyter/) | 带 webpdf 导出能力 |
+| [Quarto](https://quarto.org) | Typst/LaTeX 渲染，适合成书而不只是单篇作业 |
+
+本仓库相对它们的差异只有四点，其余都是重复实现：
+
+1. **做成 DSH 插件**（工具 `ipynb_to_pdf` + skill），agent 能直接调用；
+2. **复用系统已装的 Edge/Chrome**，不额外下载 Playwright 的 Chromium（约 150 MB）；
+3. **页脚 `n / N` 页码**，nbconvert 不提供；
+4. **无需 LaTeX / pandoc / nbconvert**，开箱即用。
+
+如果你的环境已经装了 nbconvert 和 Playwright，`jupyter nbconvert --to webpdf` 是更省事的选择。
+
 ## 为什么要单独做
 
 DSH 官方自带 office 套件（`office_convert` / `office_render` / `office_recalculate`），
