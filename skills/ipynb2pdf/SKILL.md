@@ -6,8 +6,12 @@ whenToUse: 当用户给出一个或多个 .ipynb 文件并希望得到可直接�
 
 # ipynb2pdf
 
-单文件命令行工具，把 `.ipynb` 渲染成适合打印的 A4 PDF。本目录下的 `ipynb2pdf.py` 是全部实现，
-无需安装任何 pip 包：首次运行时自动把 markdown-it-py / pygments / pymupdf / MathJax 下载到本地缓存。
+单文件命令行工具，把 `.ipynb` 渲染成适合打印的 A4 PDF。本目录下的 `ipynb2pdf.py` 是全部实现。
+
+notebook → HTML 优先复用 **nbconvert**（探测到就调 `--template basic`），没装时用内置渲染器；
+两条路径都不需要额外 pip 安装：首次运行自动把 markdown-it-py / pygments / pymupdf / MathJax
+下载到本地缓存。
+
 
 ## 用法
 
@@ -24,6 +28,7 @@ PDF 默认输出到 notebook 同级目录、同名文件。
 | 参数 | 作用 |
 |---|---|
 | `-o, --outdir` | 输出目录 |
+| `--renderer auto` | `auto`（默认）有 nbconvert 就用它渲染 HTML，否则用内置渲染器；可强制 `nbconvert` / `builtin` |
 | `--code none` | 不输出代码单元（只要文字与结论时用） |
 | `--outputs none` | 不输出运行结果与图片 |
 | `--no-page-numbers` | 不加「n / N」页脚 |
@@ -36,7 +41,8 @@ PDF 默认输出到 notebook 同级目录、同名文件。
 
 ## 实现要点（改样式时看这里）
 
-1. `.ipynb` 的 JSON 直接解析，不依赖 nbconvert/jupyter。
+1. notebook → HTML **优先复用 nbconvert**（`python -m nbconvert --to html --template basic --embed-images`），
+   本工具只套打印外壳（A4 CSS + 本地 MathJax + 隐藏 prompt/anchor）；没有 nbconvert 时才用内置渲染器（直接解析 JSON）。
 2. markdown 用 CommonMark 引擎（markdown-it-py），列表/表格/引用行为与 Jupyter 一致；
    早期用 Python-Markdown 会把「段落紧跟 `- `」的列表吞进段落，已避开。
 3. 公式先抽取成占位符再解析 markdown，最后还原成 `\(...\)` / `\[...\]` 交给本目录缓存的

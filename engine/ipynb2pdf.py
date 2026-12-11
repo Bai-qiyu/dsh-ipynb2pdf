@@ -252,6 +252,69 @@ window.MathJax = {
 </html>
 """
 
+# nbconvert 的 `basic` 模板只输出正文片段，且 markdown 里的公式保留 $…$ 原样，
+# 所以包一层外壳：本项目的打印 CSS + 直接吃 $ 定界符的 MathJax v3 配置。
+NBCONVERT_HTML_TEMPLATE = """<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>%(title)s</title>
+<script>
+window.MathJax = {
+  tex: {
+    inlineMath: [['$', '$'], ['\\\\(', '\\\\)']],
+    displayMath: [['$$', '$$'], ['\\\\[', '\\\\]']],
+    processEscapes: true,
+    tags: 'none',
+    macros: {
+      xleftrightarrow: ["\\\\overset{#1}{\\\\longleftrightarrow}", 1],
+      xrightarrow: ["\\\\overset{#1}{\\\\longrightarrow}", 1],
+      xleftarrow: ["\\\\overset{#1}{\\\\longleftarrow}", 1]
+    }
+  },
+  svg: { fontCache: 'local', scale: 1.0 },
+  options: { enableMenu: false, enableAssistiveMml: false },
+  startup: {
+    typeset: true,
+    ready: function () {
+      MathJax.startup.defaultReady();
+      MathJax.startup.promise.then(function () { document.body.dataset.mathjax = 'done'; });
+    }
+  }
+};
+</script>
+<script src="tex-svg.js"></script>
+<style>%(css)s\n%(extra)s</style>
+</head>
+<body>
+%(body)s
+</body>
+</html>
+"""
+
+# 适配 nbconvert basic 片段的类名（.cell / .input_area / .output_png …）
+NBCONVERT_CSS = r"""
+.cell { margin: 0 0 7pt; }
+.prompt { display: none; }
+.anchor-link { display: none; }
+.text_cell_render h1 { font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+  font-size: 17pt; text-align: center; line-height: 1.4; margin: 0 0 10pt; }
+.input_area { margin: 4pt 0 2pt; }
+div.highlight { background: #f7f8fa; border: 0.5pt solid #d2d9e2; border-left: 2.6pt solid #3c6ea5;
+  border-radius: 1pt; padding: 3.5pt 6pt; margin: 3pt 0; page-break-inside: avoid; break-inside: avoid; }
+div.highlight pre { margin: 0; font-family: "Cascadia Mono", Consolas, "Courier New", monospace;
+  font-size: 8.1pt; line-height: 1.44; white-space: pre-wrap; word-break: break-word; }
+.output_area { margin: 3pt 0; }
+.output_text pre, .output_stream pre { font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 8.1pt; background: #fbfbfc; border: 0.5pt dashed #c9d2dc; padding: 3pt 6pt;
+  white-space: pre-wrap; break-inside: avoid; }
+.output_png img, .output_jpeg img, .output_svg svg {
+  display: block; max-width: 100%; margin: 5pt auto 3pt;
+  page-break-inside: avoid; break-inside: avoid; }
+.text_cell_render > :first-child { margin-top: 0; }
+.text_cell_render table { margin: 7pt auto; }
+"""
+
 
 class NotebookRenderer:
     def __init__(self, opts: argparse.Namespace):
@@ -527,6 +590,61 @@ def describe(pdf_path: str) -> str:
     return "%s，%.1f MB" % (info, size / 1048576)
 
 
+# ------------------------------------------------------- nbconvert 渲染路径 ----
+
+def nbconvert_version() -> str | None:
+    """本解释器里可用的 nbconvert 版本；没有则 None。"""
+    import importlib.util
+    if importlib.util.find_spec("nbconvert") is None:
+        return None
+    try:
+        from importlib.metadata import version
+        return version("nbconvert")
+    except Exception:
+        return "unknown"
+
+
+def render_with_nbconvert(nb_path: str, args, tmpdir: str) -> str:
+    """调用 `python -m nbconvert --to html --template basic`，返回正文片段。"""
+    outdir = os.path.join(tmpdir, "nbconvert")
+    os.makedirs(outdir, exist_ok=True)
+    cmd = [
+        sys.executable, "-m", "nbconvert",
+        "--to", "html", "--template", "basic", "--embed-images",
+        "--output-dir", outdir,
+    ]
+    if args.code == "none":
+        cmd.append("--no-input")
+    if args.outputs == "none":
+        cmd.append("--no-output")
+    cmd.append(nb_path)
+
+    proc = subprocess.run(cmd, capture_output=True, text=True,
+                          encoding="utf-8", errors="replace")
+    if proc.returncode != 0:
+        raise RuntimeError(((proc.stderr or "") + (proc.stdout or ""))[-500:])
+    produced = [f for f in os.listdir(outdir) if f.lower().endswith((".html", ".htm"))]
+    if not produced:
+        raise RuntimeError("nbconvert 未产出 HTML")
+    with open(os.path.join(outdir, produced[0]), encoding="utf-8") as f:
+        return f.read()
+
+
+def wrap_nbconvert(fragment: str, args) -> str:
+    """给片段套上打印外壳（字号、A4 分页、MathJax、代码块样式）。"""
+    title = args.title
+    if not title:
+        m = re.search(r"<h1[^>]*>(.*?)</h1>", fragment, re.S)
+        title = re.sub(r"<[^>]+>", "", m.group(1)).strip() if m else "Notebook"
+    css = CSS_TEMPLATE % {"paper": args.paper, "margin": args.margin}
+    return NBCONVERT_HTML_TEMPLATE % {
+        "title": html.escape(title),
+        "css": css,
+        "extra": NBCONVERT_CSS,
+        "body": fragment,
+    }
+
+
 # ------------------------------------------------------------------ 主流程 ----
 
 def convert(nb_path: str, args, browser: str, assets: dict) -> str:
@@ -537,8 +655,24 @@ def convert(nb_path: str, args, browser: str, assets: dict) -> str:
 
     with tempfile.TemporaryDirectory(prefix="ipynb2pdf-") as tmp:
         shutil.copyfile(assets["mathjax"], os.path.join(tmp, "tex-svg.js"))
-        renderer = NotebookRenderer(args)
-        doc = renderer.notebook_to_html(nb_path)
+
+        doc = None
+        renderer = "builtin"
+        if args.renderer in ("auto", "nbconvert"):
+            version = nbconvert_version()
+            if version:
+                try:
+                    doc = wrap_nbconvert(render_with_nbconvert(nb_path, args, tmp), args)
+                    renderer = "nbconvert %s" % version
+                except Exception as exc:
+                    if args.renderer == "nbconvert":
+                        raise SystemExit("nbconvert 渲染失败：%s" % exc)
+                    print("   (nbconvert 失败，退回内置渲染器：%s)" % str(exc).strip()[:120])
+            elif args.renderer == "nbconvert":
+                raise SystemExit("指定了 --renderer nbconvert，但当前 Python 没有安装 nbconvert。")
+        if doc is None:
+            doc = NotebookRenderer(args).notebook_to_html(nb_path)
+
         html_path = os.path.join(tmp, stem + ".html")
         with open(html_path, "w", encoding="utf-8") as f:
             f.write(doc)
@@ -548,7 +682,8 @@ def convert(nb_path: str, args, browser: str, assets: dict) -> str:
             if errors:
                 print("   ⚠ MathJax 报错节点 %d 个（公式可能未渲染）" % errors)
 
-        print("   %s → %s" % (os.path.basename(nb_path), os.path.basename(pdf_path)))
+        print("   %s → %s（渲染器：%s）"
+              % (os.path.basename(nb_path), os.path.basename(pdf_path), renderer))
         print_pdf(html_path, pdf_path, browser, args.verbose)
 
         if args.keep_html:
@@ -579,6 +714,8 @@ def main(argv=None) -> int:
     ap.add_argument("--margin", default="16mm 14mm 15mm 14mm", help="页边距")
     ap.add_argument("--title", help="覆盖文档标题")
     ap.add_argument("--browser", help="Edge/Chrome 可执行文件路径")
+    ap.add_argument("--renderer", choices=["auto", "nbconvert", "builtin"], default="auto",
+                    help="HTML 渲染器：auto 优先用已安装的 nbconvert，否则用内置渲染器")
     ap.add_argument("--keep-html", action="store_true", help="保留中间 HTML")
     ap.add_argument("--check", action="store_true", help="检查 MathJax 公式是否全部渲染")
     ap.add_argument("-v", "--verbose", action="store_true")

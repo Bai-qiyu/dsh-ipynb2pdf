@@ -8,7 +8,7 @@
 ![效果预览](docs/preview.png)
 
 ```text
-.ipynb ──JSON解析──▶ HTML(CommonMark + MathJax + Pygments) ──无头Edge打印──▶ PDF ──pymupdf加页码──▶ 成品
+.ipynb ──nbconvert(有则用) / 内置渲染器──▶ HTML ──注入打印CSS+MathJax──▶ 无头Edge打印 ──▶ PDF ──pymupdf加页码──▶ 成品
 ```
 
 ## 先看这些现成项目
@@ -46,8 +46,9 @@ Error: cannot convert "作业.ipynb": convert accepts doc, docx, odt,
        xls, xlsx, ods, ppt, pptx, or odp files
 ```
 
-官方插件目录里也没有 notebook 相关条目（`ipynb` 只作为 MIME 类型出现）。notebook → PDF 这一段
-需要专门的渲染逻辑，因此有这个插件。转完的 PDF 可以继续用官方 `office_render` 按页验收看效果。
+官方插件目录里也没有 notebook 相关条目（`ipynb` 只作为 MIME 类型出现）。
+notebook → HTML 这段已经交给 nbconvert（装了就用），本插件补的是 DSH 集成层：系统浏览器打印 + A4 版式 + 页码。
+转完的 PDF 可以继续用官方 `office_render` 按页验收看效果。
 
 ## 安装
 
@@ -110,6 +111,7 @@ python engine\ipynb2pdf.py 实验报告.ipynb --code none --check
 | 参数 | 说明 |
 |---|---|
 | `-o, --outdir DIR` | 输出目录，默认与 notebook 同目录 |
+| `--renderer auto` | `auto`（默认）优先用已安装的 nbconvert，否则用内置渲染器；也可强制 `nbconvert` / `builtin` |
 | `--code none` | 不输出代码单元 |
 | `--outputs none` | 不输出运行结果与图片 |
 | `--no-page-numbers` | 不加页脚页码 |
@@ -120,6 +122,24 @@ python engine\ipynb2pdf.py 实验报告.ipynb --code none --check
 | `--check` | 检查公式是否全部渲染（统计 MathJax 报错节点） |
 | `--browser PATH` | 指定 Edge/Chrome，或设 `IPYNB2PDF_BROWSER` |
 | `-v, --verbose` | 打印浏览器日志 |
+
+## 渲染器：优先用 nbconvert
+
+notebook → HTML 这一步本来就有成熟实现，所以默认**先探测本机 nbconvert**：
+
+| 渲染器 | 何时使用 | 说明 |
+|---|---|---|
+| `nbconvert`（`--renderer auto` 自动选择） | 本机 `import nbconvert` 成功时 | 调用 `python -m nbconvert --to html --template basic`，只借它的解析与单元渲染；打印、A4 版式、页码仍由本工具负责 |
+| `builtin` | 没有 nbconvert 时 | 内置的 JSON→HTML 渲染器，零依赖，效果与上面接近 |
+
+```powershell
+python engine\ipynb2pdf.py 笔记.ipynb                  # auto：有 nbconvert 就用
+python engine\ipynb2pdf.py 笔记.ipynb --renderer builtin
+python engine\ipynb2pdf.py 笔记.ipynb --renderer nbconvert   # 没装则直接报错
+```
+
+nbconvert 路径下，公式定界符保持 notebook 原文的 `$…$`，由注入的 MathJax 配置直接识别；
+`\xleftrightarrow` 等 mathtools 宏通过 MathJax 的 `macros` 配置补齐。
 
 ## 环境要求
 
@@ -138,13 +158,12 @@ python engine\ipynb2pdf.py 实验报告.ipynb --code none --check
 
 ## 实现要点
 
-1. 直接解析 `.ipynb` JSON，不依赖 jupyter/nbconvert。
-2. markdown 用 **CommonMark**（markdown-it-py）：列表紧跟段落、嵌套列表、表格的行为与 Jupyter 一致。
-3. 公式先抽取成占位符再解析 markdown，最后还原为 `\(…\)` / `\[…\]` 交给 MathJax 排成 SVG；
-   `\xleftrightarrow` 等 mathtools 宏会自动降级为 `\overset{…}{\longleftrightarrow}`。
+1. notebook → HTML 交给成熟实现：**装了 nbconvert 就用它**（`--template basic`），否则用内置渲染器。
+2. 本工具只负责 nbconvert 不做的那段：A4 打印 CSS（宋体/雅黑、代码 8.1pt、表格边框、标题不孤行、
+   图片与代码块不跨页）、用系统 Edge/Chrome 打印（不下载 Playwright 的 Chromium）、页脚 `n / N`。
+3. 公式用本地 MathJax `tex-svg.js` 排成矢量；`\xleftrightarrow` 等 mathtools 宏通过 `macros` 配置补齐。
 4. `image/png|jpeg` 以 base64 内嵌，`image/svg+xml` 原样嵌入，均不重采样。
-5. 无头 Edge/Chrome `--print-to-pdf` 出 PDF，`--virtual-time-budget` 等 MathJax 排完版。
-6. pymupdf 补 `n / N` 页脚并清理对象；pymupdf 不可用时自动跳过页码。
+5. pymupdf 补页码并清理对象；pymupdf 不可用时自动跳过页码。
 
 ## 常见问题
 
